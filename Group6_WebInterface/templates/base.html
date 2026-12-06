@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} | Last Resort Hotels</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <a class="brand" href="{{ url_for('rooms_guests') }}">Last Resort Hotels</a>
+      <nav>
+        <a href="{{ url_for('rooms_guests') }}" {% if page == 'rooms' %}aria-current="page"{% endif %}>Rooms &amp; Guests</a>
+        <a href="{{ url_for('revenue_access') }}" {% if page == 'revenue' %}aria-current="page"{% endif %}>Revenue &amp; Access</a>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap">{% block content %}{% endblock %}</main>
+  <footer>
+    <div class="wrap">Read-only page. Data is loaded from SQLite (Group6.db). The hotel and all guests are sample data, June 1 to November 17, 2026. Group 6, CSCI-UA 60.</div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% from "_macros.html" import tag, show_sql, bar %}
+{% block title %}Revenue & Access{% endblock %}
+{% block content %}
+<h1>Revenue &amp; Access</h1>
+<p class="lead">Where the money comes from, who still owes it, and which facilities guests use.</p>
+
+<section class="kpis">
+  <div>{{ tag(3) }}<b>{{ total_balance|money }}</b><span>still owed on {{ balance_count }} invoices</span></div>
+  <div>{{ tag(2) }}<b>{{ ranked[0][0] }}</b><span>top service category, {{ ranked[0][1]|money }}</span></div>
+  <div>{{ tag(4) }}<b>{{ facilities[0].facilityName }}</b><span>busiest facility, {{ facilities[0].grantedEntries }} entries</span></div>
+  <div>{{ tag(7) }}<b class="long">{{ events[0].eventName }}</b><span>event with the most room revenue</span></div>
+</section>
+
+<div class="grid">
+  <section class="panel wide">
+    <h2>{{ tag(2) }}{{ ranked[0][0] }} and {{ ranked[1][0] }} bring in {{ (100 * (ranked[0][1] + ranked[1][1]) / service_total)|round|int }}% of service revenue</h2>
+    <p>Billed revenue each month, in thousands of dollars.</p>
+    <p class="key">{% for s in series %}<i class="s{{ loop.index }}"></i>{{ s }}{% endfor %}</p>
+    <div class="groups">
+      {% for m, bars in months.items() %}
+      <div>
+        <div class="set">{% for s in series %}<div title="{{ m|month }}, {{ s }}: {{ bars[s]|money }}"><b>{{ (bars[s] / 1000)|round|int }}</b><i class="s{{ loop.index }}" style="height:{{ (190 * bars[s] / month_max)|round(1) }}px"></i></div>{% endfor %}</div>
+        <span>{{ m|month }}{{ '*' if loop.last }}</span>
+      </div>
+      {% endfor %}
+    </div>
+    <p class="so"><strong>What this means:</strong> {{ ranked[0][0] }} revenue jumps up and down, peaking in {{ peak|monthname }} at {{ months[peak][series[0]]|money }}. {{ ranked[1][0] }} is steadier, so it is easier to plan around.</p>
+    <p class="note">* Partial month: billed through November 17.</p>
+    <details><summary>Show all {{ ranked|length }} categories</summary>
+      {% for name, value in ranked %}{{ bar(name, value, ranked[0][1], value|money, '') }}{% endfor %}
+    </details>
+    {{ show_sql(2, sql['2']) }}
+  </section>
+
+  <section class="panel wide" id="balances">
+    <h2>{{ tag(3) }}{{ (100 * by_status[0].total / total_balance)|round|int }}% of the money owed is already overdue</h2>
+    <p class="filter">Show:
+      {% for s in ['All', 'Overdue', 'Issued', 'Partially Paid'] %}<a href="{{ url_for('revenue_access', status=s) }}#balances" {% if s == status %}aria-current="true"{% endif %}>{{ s }}</a>{% endfor %}
+    </p>
+    <div class="owed">{% for s in by_status %}<div class="{{ 'late' if s.status == 'Overdue' }}"><b>{{ s.total|money }}</b><span>{{ s.status }}{{ ' (not due yet)' if s.status == 'Issued' }}, {{ s.count }} invoices</span></div>{% endfor %}</div>
+    <p>The {{ shown|length }} largest of {{ matching|length }} {{ status|lower if status != 'All' else 'unpaid' }} invoices ({{ matching_total|money }} owed). Overdue rows are shaded.</p>
+    <div class="scroll"><table>
+      <thead><tr><th>Invoice<th>Billed to<th>Type<th>Due date<th>Status<th class="n">Total<th class="n">Paid<th class="n">Balance</thead>
+      {% for b in shown %}<tr class="{{ 'late' if b.status == 'Overdue' }}"><td>{{ b.invoiceId }}<td>{{ b.billingParty }}<td>{{ b.partyType }}<td class="nw">{{ b.dueDate }}<td class="nw">{{ '⚠ ' if b.status == 'Overdue' }}{{ b.status }}<td class="n">{{ b.totalDue|money(2) }}<td class="n">{{ b.totalPaid|money(2) }}<td class="n"><strong>{{ b.balance|money(2) }}</strong>{% endfor %}
+    </table></div>
+    <p class="so"><strong>What this means:</strong> Call about overdue invoices first. The other {{ (total_balance - by_status[0].total)|money }} is mostly not due yet.</p>
+    {{ show_sql(3, sql['3']) }}
+  </section>
+
+  <section class="panel">
+    <h2>{{ tag(4) }}Guests use the six main facilities almost equally</h2>
+    <p>Entries with a key card. Each visit counts once.</p>
+    {% for f in facilities %}{{ bar(f.facilityName, f.grantedEntries, facilities[0].grantedEntries, f.grantedEntries ~ ' in', f.distinctCards ~ ' cards, ' ~ f.deniedAttempts ~ ' denied') }}{% endfor %}
+    <p class="so"><strong>What this means:</strong> The top six range from only {{ main_facilities[-1].grantedEntries }} to {{ main_facilities[0].grantedEntries }} entries. The Business Center and Conference Center show only {{ facilities[-1].distinctCards }} cards each, too few to judge guest demand.</p>
+    <p class="note"><span class="q x">Extra</span> Facilities denied {{ doors['Facility'].denied }} swipes. Room doors denied {{ doors['Room'].denied }} of {{ '{:,}'.format(doors['Room'].swipes) }}. Every denial happened at a room door.</p>
+    {{ show_sql(4, sql['4']) }}{{ show_sql('C', sql['C'], 'the denied swipes') }}
+  </section>
+
+  <section class="panel">
+    <h2>{{ tag(7) }}Event guests' rooms earn {{ (room_total / meeting_total)|round(1) }} times what meeting rooms do</h2>
+    <p>Top 10 of {{ events|length }} events, by room revenue.</p>
+    {% macro event_rows(list) %}{% for e in list %}<tr><td>{{ e.eventName }}<td class="n">{{ e.roomBookings }}<td class="n">{{ (e.roomRevenue or 0)|money }}<td class="n">{{ (e.meetingRoomCharges or 0)|money }}{% endfor %}{% endmacro %}
+    <div class="scroll"><table>
+      <thead><tr><th>Event<th class="n">Stays<th class="n">Room revenue<th class="n">Meeting rooms</thead>
+      {{ event_rows(events[:10]) }}
+      <tfoot><tr><td>All {{ events|length }} events<td class="n"><td class="n">{{ room_total|money }}<td class="n">{{ meeting_total|money }}</tfoot>
+    </table></div>
+    <p class="so"><strong>What this means:</strong> Big events are worth more than their meeting room fee. A discount on meeting rooms could pay off if it brings in overnight guests.</p>
+    <details><summary>Show the other {{ events|length - 10 }} events</summary><div class="scroll"><table>{{ event_rows(events[10:]) }}</table></div></details>
+    {{ show_sql(7, sql['7']) }}
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% from "_macros.html" import tag, show_sql, bar %}
+{% block title %}Rooms & Guests{% endblock %}
+{% block content %}
+<h1>Rooms &amp; Guests</h1>
+<p class="lead">How full the hotel is, what guests ask for, and who keeps coming back.</p>
+
+<section class="kpis">
+  <div>{{ tag(8) }}<b>{{ peak.occupancyPct }}%</b><span>full in {{ peak.month|monthname }}, the busiest month</span></div>
+  <div>{{ tag(6) }}<b>Wing {{ wings[0].wingCode }}</b><span>busiest wing, {{ wings[0].assignmentsPerRoom }} stays per room</span></div>
+  <div>{{ tag(1) }}<b>{{ beds[0].bedSizeName }}</b><span>most requested bed size</span></div>
+  <div>{{ tag(5) }}<b>{{ guests[0].partyName }}</b><span>most frequent guest, {{ guests[0].completedStays }} stays</span></div>
+</section>
+
+<div class="grid">
+  <section class="panel wide">
+    <h2>{{ tag(8) }}The hotel was fullest in {{ peak.month|monthname }} and quietest in {{ (occupancy|min(attribute='occupancyPct')).month|monthname }}</h2>
+    <p>Share of sleeping rooms in use each night. November covers only the first {{ occupancy[-1].nights }} nights, so its total is not comparable, but its percentage is.</p>
+    <div class="split">
+      <div>
+        <h3>By month</h3>
+        <div class="cols">
+          {% for r in occupancy %}
+          <div title="{{ r.roomNightsSold }} room-nights over {{ r.nights }} nights"><b>{{ r.occupancyPct }}%</b><i class="{{ 'on' if r.month == peak.month }}" style="height:{{ r.occupancyPct * 1.7 }}px"></i><span>{{ r.month|month }}{{ '*' if loop.last }}</span></div>
+          {% endfor %}
+        </div>
+      </div>
+      <div>
+        <h3>By night of the week <span class="q x">Extra</span></h3>
+        <div class="cols">
+          {% for r in weekdays %}
+          <div title="{{ r.name }} nights: {{ r.occupancyPct }}% full"><b>{{ r.occupancyPct|round|int }}%</b><i class="{{ 'on' if r.name == best_day.name }}" style="height:{{ r.occupancyPct * 1.7 }}px"></i><span>{{ r.name[:3] }}</span></div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+    <p class="so"><strong>What this means:</strong> {{ best_day.name }} nights are {{ best_day.occupancyPct }}% full and {{ worst_day.name }} nights are {{ worst_day.occupancyPct }}% full. {{ worst_day.name }} is the best night for a discount.</p>
+    <p class="note">* November 1 to 16 only.</p>
+    {{ show_sql(8, sql['8']) }}{{ show_sql('A', sql['A'], 'the weekday chart') }}
+  </section>
+
+  <section class="panel">
+    <h2>{{ tag(6) }}Wing {{ wings[0].wingCode }} rooms are used most</h2>
+    <p>Room assignments (times a room was given to a guest), divided by the number of rooms.</p>
+    {% for w in wings %}{{ bar('Wing ' ~ w.wingCode, w.assignmentsPerRoom, wings[0].assignmentsPerRoom, w.assignmentsPerRoom, '') }}{% endfor %}
+    <div class="scroll"><table>
+      <thead><tr><th>Wing<th class="n">Rooms<th class="n">Assignments<th class="n">Per room</thead>
+      {% for w in wings %}<tr><td>{{ w.wingCode }}<td class="n">{{ w.roomCount }}<td class="n">{{ '{:,}'.format(w.assignmentCount) }}<td class="n">{{ w.assignmentsPerRoom }}{% endfor %}
+    </table></div>
+    <p class="so"><strong>What this means:</strong> Hotel rules fill Wing A first, so it gets the most cleaning work. Wing D has only meeting rooms, so nobody stays there overnight.</p>
+    {{ show_sql(6, sql['6']) }}
+  </section>
+
+  <section class="panel">
+    <h2>{{ tag(1) }}{{ beds[0].bedSizeName }} and {{ beds[1].bedSizeName }} beds are about equally popular</h2>
+    <p>Stays that asked for each bed size, and how often the guest got it.</p>
+    {% for b in beds %}
+    <div class="met" title="{{ b.requestMet }} of {{ b.staysWithRequest }} requests met">
+      <div><strong>{{ b.bedSizeName }}</strong><span>{{ '{:,}'.format(b.staysWithRequest) }} requests</span></div>
+      <span class="track"><i style="width:{{ 100 * b.staysWithRequest / beds[0].staysWithRequest }}%"><em style="width:{{ b.percentMet }}%"></em></i></span>
+      <div><span>Got it: {{ '{:,}'.format(b.requestMet) }} ({{ b.percentMet }}%)</span><span>Did not: {{ '{:,}'.format(b.staysWithRequest - b.requestMet) }}</span></div>
+    </div>
+    {% endfor %}
+    <p class="key"><i class="k1"></i>Got the bed<i class="k0"></i>Did not</p>
+    <p class="so"><strong>What this means:</strong> At least {{ min_met }}% of requests are met. {{ beds[0].bedSizeName }} falls short slightly more often, so add {{ beds[0].bedSizeName }} beds first when renovating.</p>
+    <p class="note">No guest with a room asked for any other bed size.</p>
+    {{ show_sql(1, sql['1']) }}
+  </section>
+
+  <section class="panel wide">
+    <h2>{{ tag(5) }}{{ guests[0].partyName }} has {{ (guests[0].completedStays / guests[1].completedStays)|round(1) }} times the stays of the next guest</h2>
+    <p>Top {{ guests|length }} individual guests with more than one finished stay.</p>
+    <div class="scroll"><table>
+      <thead><tr><th>#<th>Guest<th class="n">Stays<th class="n">Nights<th class="n">Nights per stay<th class="viz">Stays compared</thead>
+      {% for g in guests %}<tr><td>{{ loop.index }}<td>{{ g.partyName }}<td class="n">{{ g.completedStays }}<td class="n">{{ g.totalNights|int }}<td class="n">{{ (g.totalNights / g.completedStays)|round(1) }}<td class="viz"><span class="track"><i style="width:{{ 100 * g.completedStays / guests[0].completedStays }}%"></i></span>{% endfor %}
+    </table></div>
+    {% if top_overlaps %}<p class="so warn"><strong>Check this first:</strong> {{ top_overlaps }} of {{ guests[0].partyName }}'s {{ guests[0].completedStays }} stays overlap another stay under the same name. One person cannot be in two rooms at once, so this guest may be booking for other people, or the records may mix up people with the same name. Check before giving a loyalty reward.</p>{% endif %}
+    {{ show_sql(5, sql['5']) }}{{ show_sql('B', sql['B'], 'the overlap check') }}
+  </section>
+</div>
+{% endblock %}

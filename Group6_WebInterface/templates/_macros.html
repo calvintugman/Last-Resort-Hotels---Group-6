@@ -1,0 +1,13 @@
+{% macro tag(q) %}<span class="q">Q{{ q }}</span>{% endmacro %}
+
+{% macro show_sql(key, text, label) %}
+<details><summary>Show the SQL for {{ label or 'Q' ~ key }}</summary><pre>{{ text }}</pre></details>
+{% endmacro %}
+
+{% macro bar(name, value, biggest, text, note='') %}
+<div class="row" title="{{ name }}: {{ text }}{{ ', ' ~ note if note }}">
+  <span class="name">{{ name }}</span>
+  <span class="track"><i style="width:{{ (100 * value / biggest)|round(1) }}%"></i></span>
+  <span class="val">{{ text }}{% if note %}<small>{{ note }}</small>{% endif %}</span>
+</div>
+{% endmacro %}
